@@ -28,7 +28,7 @@ impl AddElementHandler {
 
 #[async_trait]
 impl CommandHandlerPort<AddElementCommand> for AddElementHandler {
-    async fn handle(&self, command: AddElementCommand) -> Result<(), Error> {
+    async fn handle(&self, command: AddElementCommand, _context: &()) -> Result<(), Error> {
         self.repository.add_element(command.element).await
     }
 }

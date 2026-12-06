@@ -28,7 +28,7 @@ impl RemoveElementHandler {
 
 #[async_trait]
 impl CommandHandlerPort<RemoveElementCommand> for RemoveElementHandler {
-    async fn handle(&self, command: RemoveElementCommand) -> Result<(), Error> {
+    async fn handle(&self, command: RemoveElementCommand, _context: &()) -> Result<(), Error> {
         self.repository.remove_element(command.element).await
     }
 }

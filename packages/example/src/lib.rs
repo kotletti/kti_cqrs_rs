@@ -8,7 +8,7 @@ pub mod stores;
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::Arc, time::Duration};
+    use std::sync::Arc;
 
     use kti_cqrs_rs::{
         adapters::{
@@ -17,7 +17,7 @@ mod tests {
         },
         errors::error::Error,
     };
-    use tokio::{sync::RwLock, time::sleep};
+    use tokio::sync::RwLock;
 
     use crate::{
         adapters::{
@@ -140,8 +140,6 @@ mod tests {
 
         service.add_element_with_event(element).await?;
 
-        sleep(Duration::from_secs(1)).await;
-
         let elements = service.get_elements().await?;
 
         let incremented_element = *elements.first().ok_or("Element not found")?;
@@ -157,8 +155,6 @@ mod tests {
         let service = create_service()?;
 
         service.add_element_with_event(element).await?;
-
-        sleep(Duration::from_secs(1)).await;
 
         let elements = service.get_elements().await?;
 

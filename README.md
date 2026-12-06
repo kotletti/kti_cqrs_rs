@@ -2,13 +2,16 @@
 
 Commands, queries and events are plain data. Handlers are separate types that own
 their dependencies. Buses connect them: a sender knows only the bus and the message,
-a handler knows only the message and its own dependencies.
+a handler knows only the message, the context and its own dependencies.
 
 | Message | Handlers | `send` |
 |---|---|---|
 | Command | exactly one | `async`, returns `Result<Output, Error>` |
 | Query | exactly one | `async`, returns `Result<Output, Error>` |
-| Event | exactly one | sync, returns nothing |
+| Event | exactly one | `async`, returns nothing |
+
+Every `send` takes a context, every handler receives it as `&Context`. A handler
+that does not need a context uses `()`, the default.
 
 ## Command
 
@@ -43,7 +46,7 @@ impl AddElementHandler {
 
 #[async_trait]
 impl CommandHandlerPort<AddElementCommand> for AddElementHandler {
-    async fn handle(&self, command: AddElementCommand) -> Result<(), Error> {
+    async fn handle(&self, command: AddElementCommand, _context: &()) -> Result<(), Error> {
         self.repository.add_element(command.element).await
     }
 }
@@ -72,7 +75,7 @@ impl GetCountElementsHandler {
 
 #[async_trait]
 impl QueryHandlerPort<GetCountElementsQuery> for GetCountElementsHandler {
-    async fn handle(&self, _query: GetCountElementsQuery) -> Result<usize, Error> {
+    async fn handle(&self, _query: GetCountElementsQuery, _context: &()) -> Result<usize, Error> {
         self.repository.get_count().await
     }
 }
@@ -101,7 +104,7 @@ impl IncrementElementHandler {
 
 #[async_trait]
 impl EventHandlerPort<IncrementElementEvent> for IncrementElementHandler {
-    async fn handle(&self, event: IncrementElementEvent) -> Result<(), Error> {
+    async fn handle(&self, event: IncrementElementEvent, _context: &()) -> Result<(), Error> {
         self.repository
             .update_element(event.element, event.element + 1)
             .await
@@ -109,13 +112,63 @@ impl EventHandlerPort<IncrementElementEvent> for IncrementElementHandler {
 }
 ```
 
-Events are fire-and-forget:
+Sending an event waits for its handler:
 
-* the handler runs in its own `tokio` task, so a registered event has to be sent inside
-  a `tokio` runtime, otherwise `send` panics;
-* the sender does not wait for the handler and does not receive its error;
-* the order of different events is not guaranteed;
-* tasks that are not finished when the runtime stops are lost.
+* the handler runs on the task of the sender, the library does not spawn tasks and
+  does not need a runtime of its own;
+* when `send` returns, the handler is finished;
+* the sender does not receive the error of the handler, it is only logged;
+* a panic of the handler is not caught, it reaches the sender.
+
+To send an event without waiting, spawn the `send` yourself, the task then has to own
+the bus and the context.
+
+## Context
+
+A context is any type the handlers share, for example a container of services. The
+handler port names it as the second parameter.
+
+```rust
+pub struct AppContext {
+    pub user_id: u32,
+}
+
+pub struct AuditedAddHandler {
+    repository: Arc<dyn ElementRepositoryCommandPort>,
+}
+
+#[async_trait]
+impl CommandHandlerPort<AddElementCommand, AppContext> for AuditedAddHandler {
+    async fn handle(&self, command: AddElementCommand, context: &AppContext) -> Result<(), Error> {
+        println!("user {} adds {}", context.user_id, command.element);
+
+        self.repository.add_element(command.element).await
+    }
+}
+```
+
+The bus is not tied to a context: the type of the context comes from `register` and
+from `send`.
+
+```rust
+let bus = CommandBusAdapter::builder()
+    .register(AuditedAddHandler { repository })
+    .build()?;
+
+let context = AppContext { user_id: 7 };
+
+bus.send(AddElementCommand { element: 1 }, &context).await?;
+```
+
+The context of `send` has to be exactly the context of the handler. Another type is
+not a compile error, `send` does not find the handler:
+
+* a command or a query returns `... handler not found`;
+* an event logs the same message.
+
+Watch for `Arc`: with `context: Arc<AppContext>` the call `send(message, &context)`
+passes `&Arc<AppContext>`, so the context type becomes `Arc<AppContext>`. Pass
+`context.as_ref()` instead.
 
 ## Buses
 
@@ -147,11 +200,11 @@ async fn run(
         .register(IncrementElementHandler::new(command_repository))
         .build()?;
 
-    command_bus.send(AddElementCommand { element: 1 }).await?;
+    command_bus.send(AddElementCommand { element: 1 }, &()).await?;
 
-    event_bus.send(IncrementElementEvent { element: 1 });
+    event_bus.send(IncrementElementEvent { element: 1 }, &()).await;
 
-    query_bus.send(GetCountElementsQuery).await
+    query_bus.send(GetCountElementsQuery, &()).await
 }
 ```
 
@@ -164,7 +217,7 @@ async fn run(
 for example `Arc<CommandBusAdapter>`.
 
 `ServiceBusPort` describes a single entry point for all three buses: `command`, `query`
-and `event`.
+and `event`, each of them takes the context as well.
 
 ## Composing handlers
 
@@ -179,21 +232,22 @@ pub struct Retrying<H> {
 }
 
 #[async_trait]
-impl<Command, H> CommandHandlerPort<Command> for Retrying<H>
+impl<Command, Context, H> CommandHandlerPort<Command, Context> for Retrying<H>
 where
     Command: CommandPort + Clone,
-    H: CommandHandlerPort<Command>,
+    Context: Send + Sync + 'static,
+    H: CommandHandlerPort<Command, Context>,
 {
-    async fn handle(&self, command: Command) -> Result<Command::Output, Error> {
+    async fn handle(&self, command: Command, context: &Context) -> Result<Command::Output, Error> {
         for _ in 1..self.attempts {
-            let output = self.inner.handle(command.clone()).await;
+            let output = self.inner.handle(command.clone(), context).await;
 
             if output.is_ok() {
                 return output;
             }
         }
 
-        self.inner.handle(command).await
+        self.inner.handle(command, context).await
     }
 }
 ```

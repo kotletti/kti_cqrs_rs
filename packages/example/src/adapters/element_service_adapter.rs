@@ -34,37 +34,46 @@ impl ElementServiceAdapter {
 #[async_trait]
 impl ElementServicePort for ElementServiceAdapter {
     async fn get_elements(&self) -> Result<Vec<i32>, Error> {
-        self.query.send(GetElementsQuery).await
+        self.query.send(GetElementsQuery, &()).await
     }
 
     async fn add_element(&self, element: i32) -> Result<(), Error> {
-        self.command.send(AddElementCommand { element }).await
+        self.command.send(AddElementCommand { element }, &()).await
     }
 
     async fn add_element_with_event(&self, element: i32) -> Result<(), Error> {
-        self.command.send(AddElementCommand { element }).await?;
+        self.command
+            .send(AddElementCommand { element }, &())
+            .await?;
 
         if element > 42 {
-            self.event.send(IncrementElementEvent { element });
+            self.event
+                .send(IncrementElementEvent { element }, &())
+                .await;
         }
 
         Ok(())
     }
 
     async fn remove_element(&self, element: i32) -> Result<(), Error> {
-        self.command.send(RemoveElementCommand { element }).await
+        self.command
+            .send(RemoveElementCommand { element }, &())
+            .await
     }
 
     async fn update_element(&self, from_element: i32, to_element: i32) -> Result<(), Error> {
         self.command
-            .send(UpdateElementCommand {
-                from_element,
-                to_element,
-            })
+            .send(
+                UpdateElementCommand {
+                    from_element,
+                    to_element,
+                },
+                &(),
+            )
             .await
     }
 
     async fn get_count(&self) -> Result<usize, Error> {
-        self.query.send(GetCountElementsQuery).await
+        self.query.send(GetCountElementsQuery, &()).await
     }
 }

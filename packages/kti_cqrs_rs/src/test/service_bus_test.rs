@@ -35,19 +35,36 @@ struct ServiceBus {
 
 #[async_trait]
 impl ServiceBusPort for ServiceBus {
-    async fn command<Command: CommandPort>(
+    async fn command<Command, Context>(
         &self,
         command: Command,
-    ) -> Result<Command::Output, Error> {
-        self.command.send(command).await
+        context: &Context,
+    ) -> Result<Command::Output, Error>
+    where
+        Command: CommandPort,
+        Context: Send + Sync + 'static,
+    {
+        self.command.send(command, context).await
     }
 
-    async fn query<Query: QueryPort>(&self, query: Query) -> Result<Query::Output, Error> {
-        self.query.send(query).await
+    async fn query<Query, Context>(
+        &self,
+        query: Query,
+        context: &Context,
+    ) -> Result<Query::Output, Error>
+    where
+        Query: QueryPort,
+        Context: Send + Sync + 'static,
+    {
+        self.query.send(query, context).await
     }
 
-    fn event<Event: EventPort>(&self, event: Event) {
-        self.event.send(event);
+    async fn event<Event, Context>(&self, event: Event, context: &Context)
+    where
+        Event: EventPort,
+        Context: Send + Sync + 'static,
+    {
+        self.event.send(event, context).await;
     }
 }
 
@@ -71,21 +88,21 @@ struct PingHandler(UnboundedSender<()>);
 
 #[async_trait]
 impl CommandHandlerPort<PingCommand> for PingHandler {
-    async fn handle(&self, _command: PingCommand) -> Result<&'static str, Error> {
+    async fn handle(&self, _command: PingCommand, _context: &()) -> Result<&'static str, Error> {
         Ok("pong")
     }
 }
 
 #[async_trait]
 impl QueryHandlerPort<PingQuery> for PingHandler {
-    async fn handle(&self, _query: PingQuery) -> Result<usize, Error> {
+    async fn handle(&self, _query: PingQuery, _context: &()) -> Result<usize, Error> {
         Ok(1)
     }
 }
 
 #[async_trait]
 impl EventHandlerPort<PingEvent> for PingHandler {
-    async fn handle(&self, _event: PingEvent) -> Result<(), Error> {
+    async fn handle(&self, _event: PingEvent, _context: &()) -> Result<(), Error> {
         self.0.send(())?;
 
         Ok(())
@@ -108,10 +125,10 @@ async fn should_send_every_message_through_service_bus() -> Result<(), Error> {
             .build()?,
     };
 
-    assert_eq!(bus.command(PingCommand).await?, "pong");
-    assert_eq!(bus.query(PingQuery).await?, 1);
+    assert_eq!(bus.command(PingCommand, &()).await?, "pong");
+    assert_eq!(bus.query(PingQuery, &()).await?, 1);
 
-    bus.event(PingEvent);
+    bus.event(PingEvent, &()).await;
 
     assert_eq!(
         timeout(Duration::from_secs(1), receiver.recv()).await?,

@@ -31,15 +31,16 @@ pub struct QueryBusBuilder {
 }
 
 impl QueryBusBuilder {
-    pub fn register<Query, Handler>(mut self, handler: Handler) -> Self
+    pub fn register<Query, Context, Handler>(mut self, handler: Handler) -> Self
     where
         Query: QueryPort,
-        Handler: QueryHandlerPort<Query> + 'static,
+        Context: Send + Sync + 'static,
+        Handler: QueryHandlerPort<Query, Context> + 'static,
     {
         let type_id = TypeId::of::<Query>();
         let type_name = type_name::<Query>();
 
-        let handler: QueryHandler<Query> = Arc::new(handler);
+        let handler: QueryHandler<Query, Context> = Arc::new(handler);
 
         if self.handlers.insert(type_id, Box::new(handler)).is_some() {
             self.duplicates.push(type_name);
@@ -64,18 +65,26 @@ impl QueryBusBuilder {
 
 #[async_trait]
 impl QueryBusPort for QueryBusAdapter {
-    async fn send<Query: QueryPort>(&self, query: Query) -> Result<Query::Output, Error> {
+    async fn send<Query, Context>(
+        &self,
+        query: Query,
+        context: &Context,
+    ) -> Result<Query::Output, Error>
+    where
+        Query: QueryPort,
+        Context: Send + Sync + 'static,
+    {
         let type_id = TypeId::of::<Query>();
         let type_name = type_name::<Query>();
 
         let Some(handler) = self
             .handlers
             .get(&type_id)
-            .and_then(|h| h.downcast_ref::<QueryHandler<Query>>())
+            .and_then(|h| h.downcast_ref::<QueryHandler<Query, Context>>())
         else {
             return Err(Error::from(format!("Query handler not found: {type_name}")));
         };
 
-        handler.handle(query).await
+        handler.handle(query, context).await
     }
 }

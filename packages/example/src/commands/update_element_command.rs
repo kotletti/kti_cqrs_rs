@@ -29,7 +29,7 @@ impl UpdateElementHandler {
 
 #[async_trait]
 impl CommandHandlerPort<UpdateElementCommand> for UpdateElementHandler {
-    async fn handle(&self, command: UpdateElementCommand) -> Result<(), Error> {
+    async fn handle(&self, command: UpdateElementCommand, _context: &()) -> Result<(), Error> {
         self.repository
             .update_element(command.from_element, command.to_element)
             .await

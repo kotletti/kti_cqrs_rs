@@ -33,7 +33,7 @@ struct SumHandler;
 
 #[async_trait]
 impl CommandHandlerPort<SumCommand> for SumHandler {
-    async fn handle(&self, command: SumCommand) -> Result<i32, Error> {
+    async fn handle(&self, command: SumCommand, _context: &()) -> Result<i32, Error> {
         Ok(command.0 + command.1)
     }
 }
@@ -42,7 +42,7 @@ struct GreetHandler;
 
 #[async_trait]
 impl CommandHandlerPort<GreetCommand> for GreetHandler {
-    async fn handle(&self, command: GreetCommand) -> Result<String, Error> {
+    async fn handle(&self, command: GreetCommand, _context: &()) -> Result<String, Error> {
         Ok(format!("Hello, {}", command.0))
     }
 }
@@ -51,7 +51,7 @@ struct FailHandler;
 
 #[async_trait]
 impl CommandHandlerPort<FailCommand> for FailHandler {
-    async fn handle(&self, _command: FailCommand) -> Result<(), Error> {
+    async fn handle(&self, _command: FailCommand, _context: &()) -> Result<(), Error> {
         Err(Error::from("Command failed"))
     }
 }
@@ -63,8 +63,8 @@ async fn should_route_command_to_its_handler() -> Result<(), Error> {
         .register(GreetHandler)
         .build()?;
 
-    assert_eq!(bus.send(SumCommand(1, 2)).await?, 3);
-    assert_eq!(bus.send(GreetCommand("Bob")).await?, "Hello, Bob");
+    assert_eq!(bus.send(SumCommand(1, 2), &()).await?, 3);
+    assert_eq!(bus.send(GreetCommand("Bob"), &()).await?, "Hello, Bob");
 
     Ok(())
 }
@@ -73,7 +73,7 @@ async fn should_route_command_to_its_handler() -> Result<(), Error> {
 async fn should_return_handler_error() -> Result<(), Error> {
     let bus = CommandBusAdapter::builder().register(FailHandler).build()?;
 
-    let error = bus.send(FailCommand).await.unwrap_err();
+    let error = bus.send(FailCommand, &()).await.unwrap_err();
 
     assert_eq!(error.to_string(), "Command failed");
 
@@ -86,7 +86,11 @@ async fn should_error_when_command_handler_is_not_registered() -> Result<(), Err
         .register(GreetHandler)
         .build()?;
 
-    let error = bus.send(SumCommand(1, 2)).await.unwrap_err().to_string();
+    let error = bus
+        .send(SumCommand(1, 2), &())
+        .await
+        .unwrap_err()
+        .to_string();
 
     assert!(error.contains("Command handler not found"), "{error}");
     assert!(error.contains("SumCommand"), "{error}");
@@ -121,7 +125,7 @@ async fn should_send_commands_concurrently() -> Result<(), Error> {
         .map(|i| {
             let bus = bus.clone();
 
-            tokio::spawn(async move { bus.send(SumCommand(i, 1)).await })
+            tokio::spawn(async move { bus.send(SumCommand(i, 1), &()).await })
         })
         .collect();
 

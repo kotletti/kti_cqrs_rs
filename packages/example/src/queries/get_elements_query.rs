@@ -26,7 +26,7 @@ impl GetElementsHandler {
 
 #[async_trait]
 impl QueryHandlerPort<GetElementsQuery> for GetElementsHandler {
-    async fn handle(&self, _query: GetElementsQuery) -> Result<Vec<i32>, Error> {
+    async fn handle(&self, _query: GetElementsQuery, _context: &()) -> Result<Vec<i32>, Error> {
         self.repository.get_elements().await
     }
 }

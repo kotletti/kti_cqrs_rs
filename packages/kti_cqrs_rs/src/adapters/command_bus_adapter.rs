@@ -32,15 +32,16 @@ pub struct CommandBusBuilder {
 }
 
 impl CommandBusBuilder {
-    pub fn register<Command, Handler>(mut self, handler: Handler) -> Self
+    pub fn register<Command, Context, Handler>(mut self, handler: Handler) -> Self
     where
         Command: CommandPort,
-        Handler: CommandHandlerPort<Command> + 'static,
+        Context: Send + Sync + 'static,
+        Handler: CommandHandlerPort<Command, Context> + 'static,
     {
         let type_id = TypeId::of::<Command>();
         let type_name = type_name::<Command>();
 
-        let handler: CommandHandler<Command> = Arc::new(handler);
+        let handler: CommandHandler<Command, Context> = Arc::new(handler);
 
         if self.handlers.insert(type_id, Box::new(handler)).is_some() {
             self.duplicates.push(type_name);
@@ -65,20 +66,28 @@ impl CommandBusBuilder {
 
 #[async_trait]
 impl CommandBusPort for CommandBusAdapter {
-    async fn send<Command: CommandPort>(&self, command: Command) -> Result<Command::Output, Error> {
+    async fn send<Command, Context>(
+        &self,
+        command: Command,
+        context: &Context,
+    ) -> Result<Command::Output, Error>
+    where
+        Command: CommandPort,
+        Context: Send + Sync + 'static,
+    {
         let type_id = TypeId::of::<Command>();
         let type_name = type_name::<Command>();
 
         let Some(handler) = self
             .handlers
             .get(&type_id)
-            .and_then(|h| h.downcast_ref::<CommandHandler<Command>>())
+            .and_then(|h| h.downcast_ref::<CommandHandler<Command, Context>>())
         else {
             return Err(Error::from(format!(
                 "Command handler not found: {type_name}"
             )));
         };
 
-        handler.handle(command).await
+        handler.handle(command, context).await
     }
 }

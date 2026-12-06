@@ -7,12 +7,26 @@ use crate::{
 
 #[async_trait]
 pub trait ServiceBusPort: Send + Sync {
-    async fn command<Command: CommandPort>(
+    async fn command<Command, Context>(
         &self,
         command: Command,
-    ) -> Result<Command::Output, Error>;
+        context: &Context,
+    ) -> Result<Command::Output, Error>
+    where
+        Command: CommandPort,
+        Context: Send + Sync + 'static;
 
-    async fn query<Query: QueryPort>(&self, query: Query) -> Result<Query::Output, Error>;
+    async fn query<Query, Context>(
+        &self,
+        query: Query,
+        context: &Context,
+    ) -> Result<Query::Output, Error>
+    where
+        Query: QueryPort,
+        Context: Send + Sync + 'static;
 
-    fn event<Event: EventPort>(&self, event: Event);
+    async fn event<Event, Context>(&self, event: Event, context: &Context)
+    where
+        Event: EventPort,
+        Context: Send + Sync + 'static;
 }

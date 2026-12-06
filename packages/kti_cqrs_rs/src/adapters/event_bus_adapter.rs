@@ -4,6 +4,8 @@ use std::{
     sync::Arc,
 };
 
+use async_trait::async_trait;
+
 use crate::{
     errors::error::Error,
     ports::{
@@ -30,15 +32,16 @@ pub struct EventBusBuilder {
 }
 
 impl EventBusBuilder {
-    pub fn register<Event, Handler>(mut self, handler: Handler) -> Self
+    pub fn register<Event, Context, Handler>(mut self, handler: Handler) -> Self
     where
         Event: EventPort,
-        Handler: EventHandlerPort<Event> + 'static,
+        Context: Send + Sync + 'static,
+        Handler: EventHandlerPort<Event, Context> + 'static,
     {
         let type_id = TypeId::of::<Event>();
         let type_name = type_name::<Event>();
 
-        let handler: EventHandler<Event> = Arc::new(handler);
+        let handler: EventHandler<Event, Context> = Arc::new(handler);
 
         if self.handlers.insert(type_id, Box::new(handler)).is_some() {
             self.duplicates.push(type_name);
@@ -61,26 +64,28 @@ impl EventBusBuilder {
     }
 }
 
+#[async_trait]
 impl EventBusPort for EventBusAdapter {
-    fn send<Event: EventPort>(&self, event: Event) {
+    async fn send<Event, Context>(&self, event: Event, context: &Context)
+    where
+        Event: EventPort,
+        Context: Send + Sync + 'static,
+    {
         let type_id = TypeId::of::<Event>();
         let type_name = type_name::<Event>();
 
         let Some(handler) = self
             .handlers
             .get(&type_id)
-            .and_then(|h| h.downcast_ref::<EventHandler<Event>>())
-            .cloned()
+            .and_then(|h| h.downcast_ref::<EventHandler<Event, Context>>())
         else {
             eprintln!("Event handler not found: {type_name}");
 
             return;
         };
 
-        tokio::spawn(async move {
-            if let Err(e) = handler.handle(event).await {
-                eprintln!("{type_name}: {e}");
-            }
-        });
+        if let Err(e) = handler.handle(event, context).await {
+            eprintln!("{type_name}: {e}");
+        }
     }
 }

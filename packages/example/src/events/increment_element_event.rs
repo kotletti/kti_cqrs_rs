@@ -26,7 +26,7 @@ impl IncrementElementHandler {
 
 #[async_trait]
 impl EventHandlerPort<IncrementElementEvent> for IncrementElementHandler {
-    async fn handle(&self, event: IncrementElementEvent) -> Result<(), Error> {
+    async fn handle(&self, event: IncrementElementEvent, _context: &()) -> Result<(), Error> {
         self.repository
             .update_element(event.element, event.element + 1)
             .await

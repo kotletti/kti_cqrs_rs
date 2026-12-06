@@ -31,7 +31,7 @@ struct CountHandler;
 
 #[async_trait]
 impl QueryHandlerPort<CountQuery> for CountHandler {
-    async fn handle(&self, _query: CountQuery) -> Result<usize, Error> {
+    async fn handle(&self, _query: CountQuery, _context: &()) -> Result<usize, Error> {
         Ok(7)
     }
 }
@@ -40,7 +40,7 @@ struct NameHandler;
 
 #[async_trait]
 impl QueryHandlerPort<NameQuery> for NameHandler {
-    async fn handle(&self, _query: NameQuery) -> Result<String, Error> {
+    async fn handle(&self, _query: NameQuery, _context: &()) -> Result<String, Error> {
         Ok("Bob".to_string())
     }
 }
@@ -49,7 +49,7 @@ struct FailHandler;
 
 #[async_trait]
 impl QueryHandlerPort<FailQuery> for FailHandler {
-    async fn handle(&self, _query: FailQuery) -> Result<(), Error> {
+    async fn handle(&self, _query: FailQuery, _context: &()) -> Result<(), Error> {
         Err(Error::from("Query failed"))
     }
 }
@@ -61,8 +61,8 @@ async fn should_route_query_to_its_handler() -> Result<(), Error> {
         .register(NameHandler)
         .build()?;
 
-    assert_eq!(bus.send(CountQuery).await?, 7);
-    assert_eq!(bus.send(NameQuery).await?, "Bob");
+    assert_eq!(bus.send(CountQuery, &()).await?, 7);
+    assert_eq!(bus.send(NameQuery, &()).await?, "Bob");
 
     Ok(())
 }
@@ -71,7 +71,7 @@ async fn should_route_query_to_its_handler() -> Result<(), Error> {
 async fn should_return_handler_error() -> Result<(), Error> {
     let bus = QueryBusAdapter::builder().register(FailHandler).build()?;
 
-    let error = bus.send(FailQuery).await.unwrap_err();
+    let error = bus.send(FailQuery, &()).await.unwrap_err();
 
     assert_eq!(error.to_string(), "Query failed");
 
@@ -82,7 +82,7 @@ async fn should_return_handler_error() -> Result<(), Error> {
 async fn should_error_when_query_handler_is_not_registered() -> Result<(), Error> {
     let bus = QueryBusAdapter::builder().register(NameHandler).build()?;
 
-    let error = bus.send(CountQuery).await.unwrap_err().to_string();
+    let error = bus.send(CountQuery, &()).await.unwrap_err().to_string();
 
     assert!(error.contains("Query handler not found"), "{error}");
     assert!(error.contains("CountQuery"), "{error}");

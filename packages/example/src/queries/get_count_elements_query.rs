@@ -26,7 +26,7 @@ impl GetCountElementsHandler {
 
 #[async_trait]
 impl QueryHandlerPort<GetCountElementsQuery> for GetCountElementsHandler {
-    async fn handle(&self, _query: GetCountElementsQuery) -> Result<usize, Error> {
+    async fn handle(&self, _query: GetCountElementsQuery, _context: &()) -> Result<usize, Error> {
         self.repository.get_count().await
     }
 }
