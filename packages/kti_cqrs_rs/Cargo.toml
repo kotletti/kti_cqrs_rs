@@ -10,3 +10,6 @@ readme = "../../README.md"
 
 [dependencies]
 async-trait = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

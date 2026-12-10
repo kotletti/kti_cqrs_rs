@@ -1,24 +1,14 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 
-#[async_trait]
-pub trait CommandHandlerPort: Send + Sync {
-    type Context;
-    type Output;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output;
-}
+use crate::{errors::error::Error, ports::command_port::CommandPort};
 
 #[async_trait]
-impl<H> CommandHandlerPort for Box<H>
-where
-    H: CommandHandlerPort + ?Sized,
-    H::Context: Send + 'static,
-    H::Output: Send + 'static,
+pub trait CommandHandlerPort<Command: CommandPort, Context: Send + Sync + 'static = ()>:
+    Send + Sync
 {
-    type Context = H::Context;
-    type Output = H::Output;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output {
-        (**self).execute(context).await
-    }
+    async fn handle(&self, command: Command, context: &Context) -> Result<Command::Output, Error>;
 }
+
+pub type CommandHandler<Command, Context = ()> = Arc<dyn CommandHandlerPort<Command, Context>>;

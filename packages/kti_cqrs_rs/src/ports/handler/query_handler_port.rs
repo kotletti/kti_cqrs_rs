@@ -1,24 +1,14 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 
-#[async_trait]
-pub trait QueryHandlerPort: Send + Sync {
-    type Context;
-    type Output;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output;
-}
+use crate::{errors::error::Error, ports::query_port::QueryPort};
 
 #[async_trait]
-impl<H> QueryHandlerPort for Box<H>
-where
-    H: QueryHandlerPort + ?Sized,
-    H::Context: Send + 'static,
-    H::Output: Send + 'static,
+pub trait QueryHandlerPort<Query: QueryPort, Context: Send + Sync + 'static = ()>:
+    Send + Sync
 {
-    type Context = H::Context;
-    type Output = H::Output;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output {
-        (**self).execute(context).await
-    }
+    async fn handle(&self, query: Query, context: &Context) -> Result<Query::Output, Error>;
 }
+
+pub type QueryHandler<Query, Context = ()> = Arc<dyn QueryHandlerPort<Query, Context>>;

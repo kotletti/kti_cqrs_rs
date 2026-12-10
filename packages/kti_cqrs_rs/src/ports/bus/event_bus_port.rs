@@ -1,11 +1,11 @@
 use async_trait::async_trait;
 
-use crate::ports::handler::event_handler_port::EventHandlerPort;
+use crate::ports::event_port::EventPort;
 
 #[async_trait]
 pub trait EventBusPort: Send + Sync {
-    async fn send<H>(&self, event: H, context: H::Context)
+    async fn send<Event, Context>(&self, event: Event, context: &Context)
     where
-        H: EventHandlerPort + Send + 'static,
-        H::Context: Send + 'static;
+        Event: EventPort,
+        Context: Send + Sync + 'static;
 }

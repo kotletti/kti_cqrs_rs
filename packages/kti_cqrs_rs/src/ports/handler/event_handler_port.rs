@@ -1,23 +1,14 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 
-use crate::errors::error::Error;
+use crate::{errors::error::Error, ports::event_port::EventPort};
 
 #[async_trait]
-pub trait EventHandlerPort: Send + Sync {
-    type Context;
-
-    async fn execute(&self, context: Self::Context) -> Result<(), Error>;
-}
-
-#[async_trait]
-impl<H> EventHandlerPort for Box<H>
-where
-    H: EventHandlerPort + ?Sized,
-    H::Context: Send + 'static,
+pub trait EventHandlerPort<Event: EventPort, Context: Send + Sync + 'static = ()>:
+    Send + Sync
 {
-    type Context = H::Context;
-
-    async fn execute(&self, context: Self::Context) -> Result<(), Error> {
-        (**self).execute(context).await
-    }
+    async fn handle(&self, event: Event, context: &Context) -> Result<(), Error>;
 }
+
+pub type EventHandler<Event, Context = ()> = Arc<dyn EventHandlerPort<Event, Context>>;

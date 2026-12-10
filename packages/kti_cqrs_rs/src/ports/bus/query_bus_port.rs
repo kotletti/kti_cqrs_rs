@@ -1,12 +1,15 @@
 use async_trait::async_trait;
 
-use crate::ports::handler::query_handler_port::QueryHandlerPort;
+use crate::{errors::error::Error, ports::query_port::QueryPort};
 
 #[async_trait]
 pub trait QueryBusPort: Send + Sync {
-    async fn send<H>(&self, query: H, context: H::Context) -> H::Output
+    async fn send<Query, Context>(
+        &self,
+        query: Query,
+        context: &Context,
+    ) -> Result<Query::Output, Error>
     where
-        H: QueryHandlerPort + Send + 'static,
-        H::Context: Send + 'static,
-        H::Output: Send + 'static;
+        Query: QueryPort,
+        Context: Send + Sync + 'static;
 }

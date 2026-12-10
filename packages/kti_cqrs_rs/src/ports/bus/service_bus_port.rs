@@ -1,25 +1,32 @@
 use async_trait::async_trait;
 
-use crate::ports::handler::{
-    command_handler_port::CommandHandlerPort, event_handler_port::EventHandlerPort,
-    query_handler_port::QueryHandlerPort,
+use crate::{
+    errors::error::Error,
+    ports::{command_port::CommandPort, event_port::EventPort, query_port::QueryPort},
 };
 
 #[async_trait]
-pub trait ServiceBusPort {
-    type Context: Send + 'static;
-
-    async fn command<H>(&self, command: H) -> H::Output
+pub trait ServiceBusPort: Send + Sync {
+    async fn command<Command, Context>(
+        &self,
+        command: Command,
+        context: &Context,
+    ) -> Result<Command::Output, Error>
     where
-        H: CommandHandlerPort<Context = Self::Context> + Send + 'static,
-        H::Output: Send + 'static;
+        Command: CommandPort,
+        Context: Send + Sync + 'static;
 
-    async fn query<H>(&self, query: H) -> H::Output
+    async fn query<Query, Context>(
+        &self,
+        query: Query,
+        context: &Context,
+    ) -> Result<Query::Output, Error>
     where
-        H: QueryHandlerPort<Context = Self::Context> + Send + 'static,
-        H::Output: Send + 'static;
+        Query: QueryPort,
+        Context: Send + Sync + 'static;
 
-    fn event<H>(&self, event: H)
+    async fn event<Event, Context>(&self, event: Event, context: &Context)
     where
-        H: EventHandlerPort<Context = Self::Context> + Send + 'static;
+        Event: EventPort,
+        Context: Send + Sync + 'static;
 }
